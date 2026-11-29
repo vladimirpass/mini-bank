@@ -1,26 +1,31 @@
 package com.minibank.service;
+
+import com.minibank.dto.TransactionResponse;
 import com.minibank.exception.AccountNotFoundException;
 import com.minibank.model.Account;
-import com.minibank.dto.TransactionResponse;
+import com.minibank.model.Client;
 import com.minibank.repository.AccountRepository;
 import com.minibank.repository.TransactionRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import com.minibank.model.Client;
 
 import java.util.List;
 
 @Service
 public class AccountService {
 
-    @Autowired
-    private AccountRepository accounts;
+    private final AccountRepository accounts;
+    private final TransactionRepository transactions;
+    private final ClientService clientService;
 
-    @Autowired
-    private TransactionRepository transactions;
-
-    @Autowired
-    private ClientService clientService;
+    public AccountService(
+            AccountRepository accounts,
+            TransactionRepository transactions,
+            ClientService clientService
+    ) {
+        this.accounts = accounts;
+        this.transactions = transactions;
+        this.clientService = clientService;
+    }
 
     public Account openAccount(Long clientId, String accountNumber) {
         if (clientId == null) {
@@ -43,9 +48,9 @@ public class AccountService {
         return accounts.findByClientIdOrderById(clientId);
     }
 
-
     public List<TransactionResponse> getTransactions(Long accountId) {
         getAccount(accountId);
+
         return transactions.findByAccountIdOrderByTimestampDescIdDesc(accountId).stream()
                 .map(tx -> new TransactionResponse(
                         tx.getId(),

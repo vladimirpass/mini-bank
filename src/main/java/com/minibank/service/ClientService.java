@@ -4,7 +4,6 @@ import com.minibank.exception.AccountNotFoundException;
 import com.minibank.model.Account;
 import com.minibank.model.Client;
 import com.minibank.repository.ClientRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,19 +11,17 @@ import java.util.List;
 @Service
 public class ClientService {
 
-    @Autowired
-    private ClientRepository clients;
+    private final ClientRepository clients;
+    private final AccountService accountService;
 
-    @Autowired
-    private AccountService accountService;
+    public ClientService(ClientRepository clients, AccountService accountService) {
+        this.clients = clients;
+        this.accountService = accountService;
+    }
 
     public Client registerClient(String name, String email) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("name is required");
-        }
-        if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException("email is required");
-        }
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("name is required");
+        if (email == null || email.isBlank()) throw new IllegalArgumentException("email is required");
 
         return clients.save(new Client(null, name, email));
     }
