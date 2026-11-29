@@ -3,6 +3,7 @@ package com.minibank.service;
 import com.minibank.exception.AccountNotFoundException;
 import com.minibank.model.Account;
 import com.minibank.model.Client;
+import com.minibank.repository.AccountRepository;
 import com.minibank.repository.ClientRepository;
 import org.springframework.stereotype.Service;
 
@@ -12,11 +13,11 @@ import java.util.List;
 public class ClientService {
 
     private final ClientRepository clients;
-    private final AccountService accountService;
+    private final AccountRepository accounts;
 
-    public ClientService(ClientRepository clients, AccountService accountService) {
+    public ClientService(ClientRepository clients, AccountRepository accounts) {
         this.clients = clients;
-        this.accountService = accountService;
+        this.accounts = accounts;
     }
 
     public Client registerClient(String name, String email) {
@@ -33,6 +34,6 @@ public class ClientService {
 
     public List<Account> getAccounts(Long clientId) {
         getClient(clientId);
-        return accountService.getAccountsForClient(clientId);
+        return accounts.findByClientIdOrderById(clientId);
     }
 }
