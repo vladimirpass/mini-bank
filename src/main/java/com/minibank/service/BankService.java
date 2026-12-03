@@ -1,7 +1,10 @@
 package com.minibank.service;
 
+import com.minibank.exception.AccountNotFoundException;
+import com.minibank.exception.InsufficientFundsException;
 import com.minibank.model.Account;
 import com.minibank.model.Client;
+import com.minibank.model.Transaction;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -12,6 +15,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 
 public class BankService {
@@ -21,11 +26,9 @@ public class BankService {
     private String password;
 
     public BankService() {
-        // Загружаем настройки из db.properties
         try (InputStream input = getClass().getClassLoader().getResourceAsStream("db.properties")) {
             Properties prop = new Properties();
             if (input == null) {
-                // Фолбэк, если файл не найден
                 url = "jdbc:postgresql://localhost:5432/minibank";
                 username = "postgres";
                 password = "postgres";
@@ -61,7 +64,6 @@ public class BankService {
     }
 
     public Account openAccount(Long clientId, String accountNumber) {
-        // Проверяем, существует ли клиент
         getClient(clientId);
 
         String sql = "INSERT INTO accounts (client_id, account_number, balance) VALUES (?, ?, ?) RETURNING id";
@@ -97,7 +99,7 @@ public class BankService {
         } catch (SQLException e) {
             throw new RuntimeException("Error fetching account", e);
         }
-        throw new IllegalArgumentException("Account not found: " + accountId);
+        throw new AccountNotFoundException("Account not found: " + accountId);
     }
 
     public Client getClient(Long clientId) {
@@ -112,22 +114,23 @@ public class BankService {
         } catch (SQLException e) {
             throw new RuntimeException("Error fetching client", e);
         }
-        throw new IllegalArgumentException("Client not found: " + clientId);
+        throw new AccountNotFoundException("Client not found: " + clientId);
     }
 
-    // ВНИМАНИЕ: Баг "исчезающих денег" сохранен намеренно!
     public void transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
-        Account from = getAccount(fromAccountId);
-
-        if (from.getBalance().compareTo(amount) < 0) {
-            throw new IllegalStateException("Insufficient funds on account " + fromAccountId);
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than 0");
         }
 
-        // Списание (до проверки получателя!)
+        Account from = getAccount(fromAccountId);
+        if (from.getBalance().compareTo(amount) < 0) {
+            throw new InsufficientFundsException("Insufficient funds on account " + fromAccountId);
+        }
+
+        // Учебный баг сохраняется до модуля 7.1.
         updateBalance(fromAccountId, from.getBalance().subtract(amount));
         recordTransaction(fromAccountId, amount.negate(), "TRANSFER_OUT");
 
-        // Если получателя нет — деньги пропадают
         Account to = getAccount(toAccountId);
 
         updateBalance(toAccountId, to.getBalance().add(amount));
@@ -159,5 +162,34 @@ public class BankService {
             throw new RuntimeException("Error recording transaction", e);
         }
     }
-}
 
+    public List<Transaction> getTransactions(Long accountId) {
+        getAccount(accountId);
+        String sql = """
+                SELECT id, account_id, amount, type, transaction_date
+                FROM transactions
+                WHERE account_id = ?
+                ORDER BY transaction_date DESC, id DESC
+                """;
+
+        List<Transaction> transactions = new ArrayList<>();
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setLong(1, accountId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    transactions.add(new Transaction(
+                            rs.getLong("id"),
+                            rs.getLong("account_id"),
+                            rs.getBigDecimal("amount"),
+                            rs.getString("type"),
+                            rs.getObject("transaction_date", LocalDateTime.class)
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Error fetching transactions", e);
+        }
+        return transactions;
+    }
+}
