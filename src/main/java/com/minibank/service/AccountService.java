@@ -1,6 +1,5 @@
 package com.minibank.service;
 
-
 import com.minibank.dto.TransactionResponse;
 import com.minibank.exception.AccountNotFoundException;
 import com.minibank.model.Account;
@@ -9,6 +8,8 @@ import com.minibank.repository.AccountRepository;
 import com.minibank.repository.ClientRepository;
 import com.minibank.repository.TransactionRepository;
 import org.springframework.stereotype.Service;
+import com.minibank.exception.InsufficientFundsException;
+import java.math.BigDecimal;
 
 import java.util.List;
 
@@ -38,6 +39,28 @@ public class AccountService {
     public Account getAccount(Long accountId) {
         return accounts.findById(accountId)
                 .orElseThrow(() -> new AccountNotFoundException("Account not found: " + accountId));
+    }
+
+    public Account debit(Long accountId, BigDecimal amount) {
+        validateAmount(amount);
+        Account account = getAccount(accountId);
+
+        BigDecimal newBalance = account.getBalance().subtract(amount);
+        if (newBalance.signum() < 0) throw new InsufficientFundsException("Insufficient funds on account " + accountId);
+
+        account.changeBalance(newBalance);
+        return accounts.saveAndFlush(account);
+    }
+
+    public Account credit(Long accountId, BigDecimal amount) {
+        validateAmount(amount);
+        Account account = getAccount(accountId);
+        account.changeBalance(account.getBalance().add(amount));
+        return accounts.save(account);
+    }
+
+    private void validateAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("Amount must be greater than 0");
     }
 
     public List<TransactionResponse> getTransactions(Long accountId) {

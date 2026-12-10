@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
@@ -31,33 +32,33 @@ public class BankController {
     }
 
     @PostMapping("/clients")
-    public Client registerClient(@RequestBody ClientRequest request) {
-        return clients.registerClient(request.name(), request.email());
+    public ResponseEntity<Client> registerClient(@RequestBody ClientRequest request) {
+        return ResponseEntity.ok(clients.registerClient(request.name(),request.email()));
     }
 
     @GetMapping("/clients/{clientId}/accounts")
-    public List<Account> getClientAccounts(@PathVariable Long clientId) {
-        return clients.getAccounts(clientId);
+    public ResponseEntity<List<Account>> getClientAccounts(@PathVariable Long clientId) {
+        return ResponseEntity.ok(clients.getAccounts(clientId));
     }
 
     @PostMapping("/accounts")
-    public Account openAccount(@RequestBody AccountRequest request) {
-        return accounts.openAccount(request.clientId(), request.accountNumber());
+    public ResponseEntity<Account> openAccount(@RequestBody AccountRequest request){
+        return ResponseEntity.ok(accounts.openAccount(request.clientId(), request.accountNumber()));
     }
 
     @GetMapping("/accounts/{accountId}")
-    public Account getAccount(@PathVariable Long accountId) {
-        return accounts.getAccount(accountId);
+    public ResponseEntity<Account> getAccount(@PathVariable Long accountId) {
+        return ResponseEntity.ok(accounts.getAccount(accountId));
     }
 
     @GetMapping("/accounts/{accountId}/transactions")
-    public List<TransactionResponse> getTransactions(@PathVariable Long accountId) {
-        return accounts.getTransactions(accountId);
+    public ResponseEntity<List<TransactionResponse>> getTransactions(@PathVariable Long accountId) {
+        return ResponseEntity.ok(accounts.getTransactions(accountId));
     }
 
-    @PostMapping("/transfers")
-    public String transfer(@RequestBody TransferRequest request) {
+    @PostMapping("/transfer")
+    public ResponseEntity<String> transfer(@RequestBody TransferRequest request) {
         transfers.transfer(request.fromAccountId(), request.toAccountId(), request.amount());
-        return "Transfer completed successfully";
+        return ResponseEntity.ok("Transfer completed successfully");
     }
 }
