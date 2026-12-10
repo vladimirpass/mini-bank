@@ -9,6 +9,7 @@ import com.minibank.model.Client;
 import com.minibank.service.AccountService;
 import com.minibank.service.ClientService;
 import com.minibank.service.TransferService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,15 +21,14 @@ import java.util.List;
 @RestController
 public class BankController {
 
-    private final ClientService clients;
-    private final AccountService accounts;
-    private final TransferService transfers;
+    @Autowired
+    private ClientService clients;
 
-    public BankController(ClientService clients, AccountService accounts, TransferService transfers) {
-        this.clients = clients;
-        this.accounts = accounts;
-        this.transfers = transfers;
-    }
+    @Autowired
+    private AccountService accounts;
+
+    @Autowired
+    private TransferService transfers;
 
     @PostMapping("/clients")
     public Client registerClient(@RequestBody ClientRequest request) {
