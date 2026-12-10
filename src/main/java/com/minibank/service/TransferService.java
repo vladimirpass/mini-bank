@@ -6,31 +6,37 @@ import com.minibank.model.Account;
 import com.minibank.model.Transaction;
 import com.minibank.repository.AccountRepository;
 import com.minibank.repository.TransactionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 
 @Service
 public class TransferService {
 
-    private final AccountRepository accounts;
-    private final TransactionRepository transactions;
+    @Autowired
+    private AccountRepository accounts;
 
-    public TransferService(AccountRepository accounts, TransactionRepository transactions) {
-        this.accounts = accounts;
-        this.transactions = transactions;
-    }
+    @Autowired
+    private TransactionRepository transactions;
 
-    @Transactional
     public void transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
-        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("Amount must be greater than 0");
-        if (fromAccountId == null || toAccountId == null) throw new IllegalArgumentException("Both account IDs are required");
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be greater than 0");
+        }
+
+        if (fromAccountId == null || toAccountId == null) {
+            throw new IllegalArgumentException("Both account IDs are required");
+        }
 
         Account from = getAccount(fromAccountId);
         BigDecimal balance = from.getBalance().subtract(amount);
 
-        if (balance.signum() < 0) throw new InsufficientFundsException("Insufficient funds on account " + fromAccountId);
+        if (balance.signum() < 0) {
+            throw new InsufficientFundsException(
+                    "Insufficient funds on account " + fromAccountId
+            );
+        }
 
         from.changeBalance(balance);
         accounts.saveAndFlush(from);
