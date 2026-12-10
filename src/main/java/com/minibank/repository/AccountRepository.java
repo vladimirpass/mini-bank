@@ -8,4 +8,6 @@ import java.util.List;
 public interface AccountRepository extends JpaRepository<Account, Long> {
 
     List<Account> findByClientIdOrderById(Long clientId);
+
+    List<Account> findByAccountNumber(String accountNumber);
 }
