@@ -1,4 +1,4 @@
-package com.minibank.dto;
+package com.minibank.dto.response;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

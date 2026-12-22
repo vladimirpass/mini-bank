@@ -1,7 +1,10 @@
 package com.minibank.service;
 
+import com.minibank.dto.request.AccountRequest;
+import com.minibank.dto.request.ClientRequest;
+import com.minibank.dto.response.AccountResponse;
+import com.minibank.dto.response.ClientResponse;
 import com.minibank.exception.AccountNotFoundException;
-import com.minibank.model.Account;
 import com.minibank.model.Client;
 import com.minibank.repository.AccountRepository;
 import com.minibank.repository.ClientRepository;
@@ -51,9 +54,9 @@ class ClientServiceIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
-            assertThat(connection.getMetaData().getURL())
-                    .startsWith("jdbc:h2:mem:");
+            assertThat(connection.getMetaData().getURL()).startsWith("jdbc:h2:mem:");
         }
+
         transactions.deleteAll();
         accounts.deleteAll();
         clients.deleteAll();
@@ -61,11 +64,14 @@ class ClientServiceIntegrationTest {
 
     @Test
     void shouldRegisterClientSuccessfully() {
-        Client client = clientService.registerClient("Ivan Petrov", "ivan@example.com");
+        ClientRequest request = new ClientRequest("Ivan Petrov", "ivan@example.com");
+        ClientResponse client = clientService.registerClient(request);
 
-        assertThat(client.getId()).isNotNull();
+        assertThat(client.id()).isNotNull();
+        assertThat(client.name()).isEqualTo(request.name());
+        assertThat(client.email()).isEqualTo(request.email());
 
-        Client savedClient = clients.findById(client.getId()).orElseThrow();
+        Client savedClient = clients.findById(client.id()).orElseThrow();
 
         assertThat(savedClient.getName()).isEqualTo("Ivan Petrov");
         assertThat(savedClient.getEmail()).isEqualTo("ivan@example.com");
@@ -74,68 +80,69 @@ class ClientServiceIntegrationTest {
 
     @Test
     void shouldRejectDuplicateEmail() {
-        clientService.registerClient("Ivan Petrov", "ivan@example.com");
+        clientService.registerClient(new ClientRequest("Ivan Petrov", "ivan@example.com"));
 
         assertThatThrownBy(() ->
-                clientService.registerClient(
-                        "Petr Ivanov",
-                        "ivan@example.com"
-                ))
-                .isInstanceOfAny(DataIntegrityViolationException.class, IllegalArgumentException.class);
+                clientService.registerClient(new ClientRequest("Petr Ivanov", "ivan@example.com")))
+                .isInstanceOfAny(
+                        DataIntegrityViolationException.class,
+                        IllegalArgumentException.class
+                );
 
         assertThat(clients.count()).isEqualTo(1);
     }
 
     @Test
     void shouldGetClientAccounts() {
-        Client client = clientService.registerClient("Ivan Petrov", "ivan@example.com");
+        ClientResponse client = clientService.registerClient(new ClientRequest("Ivan Petrov", "ivan@example.com"));
 
-        Account firstAccount = accountService.openAccount(client.getId(), "ACC-001");
-        Account secondAccount = accountService.openAccount(client.getId(), "ACC-002");
-        List<Account> result = clientService.getAccounts(client.getId());
+        AccountResponse firstAccount = accountService.openAccount(new AccountRequest(client.id(), "ACC-001"));
+        AccountResponse secondAccount = accountService.openAccount(new AccountRequest(client.id(), "ACC-002"));
+        List<AccountResponse> result = clientService.getAccounts(client.id());
 
         assertThat(result).hasSize(2);
 
         assertThat(result)
-                .extracting(Account::getId)
+                .extracting(AccountResponse::id)
                 .containsExactly(
-                        firstAccount.getId(),
-                        secondAccount.getId()
+                        firstAccount.id(),
+                        secondAccount.id()
                 );
     }
 
     @Test
     void shouldReturnEmptyListWhenClientHasNoAccounts() {
-        Client client = clientService.registerClient("Ivan Petrov", "ivan@example.com");
-        List<Account> result = clientService.getAccounts(client.getId());
+        ClientResponse client = clientService.registerClient(new ClientRequest("Ivan Petrov", "ivan@example.com"));
+        List<AccountResponse> result = clientService.getAccounts(client.id());
 
         assertThat(result).isEmpty();
     }
 
     @Test
     void shouldThrowExceptionWhenClientDoesNotExist() {
-        assertThatThrownBy(() -> clientService.getAccounts(Long.MAX_VALUE)).isInstanceOf(AccountNotFoundException.class);
+        assertThatThrownBy(() -> clientService.getAccounts(Long.MAX_VALUE))
+                .isInstanceOf(AccountNotFoundException.class);
     }
 
     @Test
     void shouldReturnOnlyAccountsBelongingToRequestedClient() {
-        Client firstClient = clientService.registerClient("Ivan Petrov", "ivan@example.com");
-        Client secondClient = clientService.registerClient("Petr Ivanov", "petr@example.com");
+        ClientResponse firstClient = clientService.registerClient(new ClientRequest("Ivan Petrov", "ivan@example.com"));
+        ClientResponse secondClient = clientService.registerClient(new ClientRequest("Petr Ivanov", "petr@example.com"));
 
-        Account firstAccount = accountService.openAccount(firstClient.getId(), "ACC-001");
-        Account secondAccount = accountService.openAccount(firstClient.getId(), "ACC-002");
-        Account otherClientAccount = accountService.openAccount(secondClient.getId(), "ACC-003");
+        AccountResponse firstAccount = accountService.openAccount(new AccountRequest(firstClient.id(), "ACC-001"));
+        AccountResponse secondAccount = accountService.openAccount(new AccountRequest(firstClient.id(), "ACC-002"));
+        AccountResponse otherClientAccount = accountService.openAccount(new AccountRequest(secondClient.id(), "ACC-003"));
 
-        List<Account> result = clientService.getAccounts(firstClient.getId());
+        List<AccountResponse> result = clientService.getAccounts(firstClient.id());
 
         assertThat(result).hasSize(2);
 
         assertThat(result)
-                .extracting(Account::getId)
+                .extracting(AccountResponse::id)
                 .containsExactly(
-                        firstAccount.getId(),
-                        secondAccount.getId()
+                        firstAccount.id(),
+                        secondAccount.id()
                 )
-                .doesNotContain(otherClientAccount.getId());
+                .doesNotContain(otherClientAccount.id());
     }
 }

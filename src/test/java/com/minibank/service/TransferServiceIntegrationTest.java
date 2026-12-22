@@ -18,6 +18,8 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 
+import com.minibank.dto.request.ClientRequest;
+import com.minibank.dto.response.ClientResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -57,17 +59,16 @@ class TransferServiceIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        // Проверяем подключение к тестовой базе H2
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.getMetaData().getURL()).startsWith("jdbc:h2:mem:");
         }
 
-        // Очищаем тестовую базу перед каждым тестом
         transactions.deleteAll();
         accounts.deleteAll();
         clients.deleteAll();
 
-        Client client = clientService.registerClient("Ivan Petrov", "ivan@example.com");
+        ClientResponse response = clientService.registerClient(new ClientRequest("Ivan Petrov", "ivan@example.com"));
+        Client client = clients.findById(response.id()).orElseThrow();
 
         Account from = new Account(client, "ACC-001");
         from.changeBalance(new BigDecimal("1000.00"));

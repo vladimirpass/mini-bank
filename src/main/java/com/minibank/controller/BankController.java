@@ -1,20 +1,21 @@
 package com.minibank.controller;
 
-import com.minibank.dto.AccountRequest;
-import com.minibank.dto.ClientRequest;
-import com.minibank.dto.TransactionResponse;
-import com.minibank.dto.TransferRequest;
-import com.minibank.model.Account;
-import com.minibank.model.Client;
+import com.minibank.dto.request.AccountRequest;
+import com.minibank.dto.request.ClientRequest;
+import com.minibank.dto.request.TransferRequest;
+import com.minibank.dto.response.AccountResponse;
+import com.minibank.dto.response.ClientResponse;
+import com.minibank.dto.response.TransactionResponse;
 import com.minibank.service.AccountService;
 import com.minibank.service.ClientService;
 import com.minibank.service.TransferService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
@@ -32,22 +33,24 @@ public class BankController {
     }
 
     @PostMapping("/clients")
-    public ResponseEntity<Client> registerClient(@RequestBody ClientRequest request) {
-        return ResponseEntity.ok(clients.registerClient(request.name(),request.email()));
+    public ResponseEntity<ClientResponse> registerClient(@RequestBody ClientRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(clients.registerClient(request));
     }
 
     @GetMapping("/clients/{clientId}/accounts")
-    public ResponseEntity<List<Account>> getClientAccounts(@PathVariable Long clientId) {
+    public ResponseEntity<List<AccountResponse>> getClientAccounts(@PathVariable Long clientId) {
         return ResponseEntity.ok(clients.getAccounts(clientId));
     }
 
     @PostMapping("/accounts")
-    public ResponseEntity<Account> openAccount(@RequestBody AccountRequest request){
-        return ResponseEntity.ok(accounts.openAccount(request.clientId(), request.accountNumber()));
+    public ResponseEntity<AccountResponse> openAccount(@RequestBody AccountRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(accounts.openAccount(request));
     }
 
     @GetMapping("/accounts/{accountId}")
-    public ResponseEntity<Account> getAccount(@PathVariable Long accountId) {
+    public ResponseEntity<AccountResponse> getAccount(@PathVariable Long accountId) {
         return ResponseEntity.ok(accounts.getAccount(accountId));
     }
 
@@ -58,7 +61,7 @@ public class BankController {
 
     @PostMapping("/transfer")
     public ResponseEntity<String> transfer(@RequestBody TransferRequest request) {
-        transfers.transfer(request.fromAccountId(), request.toAccountId(), request.amount());
+        transfers.transfer(request);
         return ResponseEntity.ok("Transfer completed successfully");
     }
 }

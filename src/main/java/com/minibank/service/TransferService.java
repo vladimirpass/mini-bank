@@ -1,16 +1,20 @@
 package com.minibank.service;
 
 import com.minibank.config.MiniBankProperties;
+import com.minibank.dto.request.TransferRequest;
+import com.minibank.event.TransactionEvent;
 import com.minibank.model.Account;
 import com.minibank.model.Transaction;
 import com.minibank.repository.TransactionRepository;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
 
 @Service
 public class TransferService {
@@ -20,29 +24,44 @@ public class TransferService {
     private final AccountService accountService;
     private final TransactionRepository transactions;
     private final MiniBankProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public TransferService(AccountService accountService, TransactionRepository transactions, MiniBankProperties properties) {
+    public TransferService(
+            AccountService accountService,
+            TransactionRepository transactions,
+            MiniBankProperties properties,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.accountService = accountService;
         this.transactions = transactions;
         this.properties = properties;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
-    public void transfer(Long fromAccountId, Long toAccountId, BigDecimal amount) {
-        validateTransferRequest(fromAccountId, toAccountId, amount);
+    public void transfer(TransferRequest request) {
+        validateTransferRequest(request);
 
-        Account from = accountService.debit(fromAccountId, amount);
-        transactions.saveAndFlush(new Transaction(from, amount.negate(), "TRANSFER_OUT"));
-        Account to = accountService.credit(toAccountId, amount);
+        Account from = accountService.debit(request.fromAccountId(), request.amount());
+        transactions.saveAndFlush(new Transaction(from, request.amount().negate(), "TRANSFER_OUT"));
+        Account to = accountService.credit(request.toAccountId(), request.amount());
 
-        transactions.save(new Transaction(to, amount, "TRANSFER_IN"));
-        logIfLargeTransfer(amount);
+        transactions.save(new Transaction(to, request.amount(), "TRANSFER_IN"));
+        logIfLargeTransfer(request.amount());
+
+        TransactionEvent event = new TransactionEvent(
+                UUID.randomUUID(),
+                request.fromAccountId(),
+                request.toAccountId(),
+                request.amount(),
+                Instant.now()
+        );
+        eventPublisher.publishEvent(event);
     }
 
-    private void validateTransferRequest(Long fromAccountId, Long toAccountId, BigDecimal amount) {
-        if (amount == null || amount.signum() <= 0) throw new IllegalArgumentException("Amount must be greater than 0");
-
-        if (fromAccountId == null || toAccountId == null) throw new IllegalArgumentException("Both account IDs are required");
+    private void validateTransferRequest(TransferRequest request) {
+        if (request.amount() == null || request.amount().signum() <= 0) throw new IllegalArgumentException("Amount must be greater than 0");
+        if (request.fromAccountId() == null || request.toAccountId() == null) throw new IllegalArgumentException("Both account IDs are required");
     }
 
     private void logIfLargeTransfer(BigDecimal amount) {
