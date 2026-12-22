@@ -7,6 +7,7 @@ import com.minibank.model.Client;
 import com.minibank.repository.AccountRepository;
 import com.minibank.repository.ClientRepository;
 import com.minibank.repository.TransactionRepository;
+import com.minibank.dto.request.AccountRequest;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,20 +38,14 @@ class AccountServiceTest {
 
     @Test
     void openAccount_shouldThrowException_whenClientNotFound() {
-        // Arrange
         Long clientId = 999L;
+        AccountRequest request = new AccountRequest(clientId, "ACC-001");
+
         when(clients.findById(clientId)).thenReturn(Optional.empty());
 
-        // Act
-        AccountNotFoundException exception = assertThrows(
-                AccountNotFoundException.class,
-                () -> accountService.openAccount(
-                        clientId, "ACC-001")
-        );
+        AccountNotFoundException exception = assertThrows(AccountNotFoundException.class, () -> accountService.openAccount(request));
 
-        // Assert
         assertEquals("Client not found: 999", exception.getMessage());
-
         verify(clients).findById(clientId);
         verifyNoInteractions(accounts, transactions);
         verifyNoMoreInteractions(clients);
@@ -69,13 +64,11 @@ class AccountServiceTest {
         // Act
         InsufficientFundsException exception = assertThrows(
                 InsufficientFundsException.class,
-                () -> accountService.debit(
-                        accountId, new BigDecimal("200.00"))
+                () -> accountService.debit(accountId, new BigDecimal("200.00"))
         );
 
         // Assert
         assertEquals("Insufficient funds on account 1", exception.getMessage());
-
         assertEquals(new BigDecimal("100.00"), account.getBalance());
 
         verify(accounts).findById(accountId);

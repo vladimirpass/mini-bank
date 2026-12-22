@@ -1,9 +1,12 @@
 package com.minibank.controller;
 
+import com.minibank.dto.request.AccountRequest;
+import com.minibank.dto.request.ClientRequest;
+import com.minibank.dto.request.TransferRequest;
+import com.minibank.dto.response.AccountResponse;
+import com.minibank.dto.response.ClientResponse;
 import com.minibank.exception.AccountNotFoundException;
 import com.minibank.exception.InsufficientFundsException;
-import com.minibank.model.Account;
-import com.minibank.model.Client;
 import com.minibank.service.AccountService;
 import com.minibank.service.ClientService;
 import com.minibank.service.TransferService;
@@ -42,14 +45,13 @@ class BankControllerTest {
 
     @Test
     void shouldRegisterClient() throws Exception {
-        Client client = mock(Client.class);
+        ClientRequest request = new ClientRequest(
+                "Ivan Petrov", "ivan@example.com");
 
-        when(client.getName()).thenReturn("Ivan Petrov");
-        when(client.getEmail()).thenReturn("ivan@example.com");
+        ClientResponse response = new ClientResponse(
+                1L, "Ivan Petrov", "ivan@example.com");
 
-        when(clients.registerClient(
-                "Ivan Petrov", "ivan@example.com"))
-                .thenReturn(client);
+        when(clients.registerClient(request)).thenReturn(response);
 
         mockMvc.perform(post("/clients")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,13 +61,12 @@ class BankControllerTest {
                                     "email": "ivan@example.com"
                                 }
                                 """))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Ivan Petrov"))
                 .andExpect(jsonPath("$.email").value("ivan@example.com"));
 
-        verify(clients).registerClient(
-                "Ivan Petrov", "ivan@example.com");
-
+        verify(clients).registerClient(request);
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
@@ -78,20 +79,17 @@ class BankControllerTest {
                 .andExpect(content().json("[]"));
 
         verify(clients).getAccounts(1L);
-
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
     @Test
     void shouldOpenAccount() throws Exception {
-        Account account = mock(Account.class);
+        AccountRequest request = new AccountRequest(1L, "ACC-001");
 
-        when(account.getId()).thenReturn(1L);
-        when(account.getAccountNumber()).thenReturn("ACC-001");
-        when(account.getBalance()).thenReturn(BigDecimal.ZERO);
+        AccountResponse response = new AccountResponse(
+                1L, 1L, "ACC-001", BigDecimal.ZERO);
 
-        when(accounts.openAccount(1L, "ACC-001"))
-                .thenReturn(account);
+        when(accounts.openAccount(request)).thenReturn(response);
 
         mockMvc.perform(post("/accounts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -101,35 +99,31 @@ class BankControllerTest {
                                     "accountNumber": "ACC-001"
                                 }
                                 """))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.clientId").value(1))
                 .andExpect(jsonPath("$.accountNumber").value("ACC-001"))
                 .andExpect(jsonPath("$.balance").value(0));
 
-        verify(accounts).openAccount(1L, "ACC-001");
-
+        verify(accounts).openAccount(request);
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
     @Test
     void shouldGetAccount() throws Exception {
-        Account account = mock(Account.class);
+        AccountResponse response = new AccountResponse(
+                1L, 1L, "ACC-001", new BigDecimal("1000.00"));
 
-        when(account.getId()).thenReturn(1L);
-        when(account.getAccountNumber()).thenReturn("ACC-001");
-        when(account.getBalance())
-                .thenReturn(new BigDecimal("1000.00"));
-
-        when(accounts.getAccount(1L)).thenReturn(account);
+        when(accounts.getAccount(1L)).thenReturn(response);
 
         mockMvc.perform(get("/accounts/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.clientId").value(1))
                 .andExpect(jsonPath("$.accountNumber").value("ACC-001"))
                 .andExpect(jsonPath("$.balance").value(1000));
 
         verify(accounts).getAccount(1L);
-
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
@@ -142,12 +136,14 @@ class BankControllerTest {
                 .andExpect(content().json("[]"));
 
         verify(accounts).getTransactions(1L);
-
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
     @Test
     void shouldTransferMoney() throws Exception {
+        TransferRequest request = new TransferRequest(
+                1L, 2L, new BigDecimal("100.00"));
+
         mockMvc.perform(post("/transfer")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -161,9 +157,7 @@ class BankControllerTest {
                 .andExpect(content().string(
                         "Transfer completed successfully"));
 
-        verify(transfers).transfer(
-                1L, 2L, new BigDecimal("100.00"));
-
+        verify(transfers).transfer(request);
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
@@ -177,16 +171,17 @@ class BankControllerTest {
                 .andExpect(status().isNotFound());
 
         verify(accounts).getAccount(999L);
-
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
     @Test
     void shouldReturnConflictWhenInsufficientFunds() throws Exception {
+        TransferRequest request = new TransferRequest(
+                1L, 2L, new BigDecimal("1500.00"));
+
         doThrow(new InsufficientFundsException(
                 "Insufficient funds on account 1"))
-                .when(transfers)
-                .transfer(1L, 2L, new BigDecimal("1500.00"));
+                .when(transfers).transfer(request);
 
         mockMvc.perform(post("/transfer")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -199,17 +194,18 @@ class BankControllerTest {
                                 """))
                 .andExpect(status().isConflict());
 
-        verify(transfers).transfer(1L, 2L, new BigDecimal("1500.00"));
-
+        verify(transfers).transfer(request);
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 
     @Test
     void shouldReturnBadRequestWhenAmountIsInvalid() throws Exception {
+        TransferRequest request = new TransferRequest(
+                1L, 2L, BigDecimal.ZERO);
+
         doThrow(new IllegalArgumentException(
                 "Amount must be greater than 0"))
-                .when(transfers)
-                .transfer(1L, 2L, BigDecimal.ZERO);
+                .when(transfers).transfer(request);
 
         mockMvc.perform(post("/transfer")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -222,8 +218,7 @@ class BankControllerTest {
                                 """))
                 .andExpect(status().isBadRequest());
 
-        verify(transfers).transfer(1L, 2L, BigDecimal.ZERO);
-
+        verify(transfers).transfer(request);
         verifyNoMoreInteractions(clients, accounts, transfers);
     }
 }

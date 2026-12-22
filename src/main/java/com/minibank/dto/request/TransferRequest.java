@@ -1,4 +1,4 @@
-package com.minibank.dto;
+package com.minibank.dto.request;
 
 import java.math.BigDecimal;
 
