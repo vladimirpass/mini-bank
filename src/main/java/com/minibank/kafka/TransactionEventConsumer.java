@@ -18,8 +18,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
 
 @Component
 @Profile("!test")
@@ -31,7 +34,10 @@ public class TransactionEventConsumer {
     private static final String GROUP_ID = "notification-service";
 
     private final KafkaConsumer<String, String> consumer;
+    private final TransactionEventProducer producer;
     private final ObjectMapper objectMapper;
+
+    private final Set<UUID> processedEventIds = new HashSet<>();
 
     private volatile boolean running = true;
     private Thread consumerThread;
@@ -39,9 +45,12 @@ public class TransactionEventConsumer {
     public TransactionEventConsumer(
             @Value("${minibank.kafka.bootstrap-servers:localhost:9092}")
             String bootstrapServers,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            TransactionEventProducer producer
     ) {
         this.objectMapper = objectMapper;
+        this.producer = producer;
+
         Properties properties = new Properties();
 
         properties.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
@@ -65,11 +74,9 @@ public class TransactionEventConsumer {
             consumer.subscribe(List.of(TOPIC));
 
             while (running) {
-                ConsumerRecords<String, String> records =
-                        consumer.poll(Duration.ofMillis(1000));
-
+                ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(1000));
                 for (ConsumerRecord<String, String> record : records) {
-                    processMessage(record.value());
+                    processMessage(record);
                 }
 
                 if (!records.isEmpty()) consumer.commitSync();
@@ -77,17 +84,26 @@ public class TransactionEventConsumer {
 
         } catch (WakeupException e) {
             if (running) throw e;
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Failed to deserialize transaction event", e);
         } finally {
             consumer.close();
         }
     }
 
-    private void processMessage(String message) throws JsonProcessingException {
-        TransactionEvent event = objectMapper.readValue(message, TransactionEvent.class);
+    private void processMessage(ConsumerRecord<String, String> record) {
+        try {
+            TransactionEvent event = objectMapper.readValue(record.value(), TransactionEvent.class);
+            if (event == null || event.eventId() == null) throw new IllegalArgumentException("Invalid transaction event");
 
-        log.info("Уведомление отправлено: eventId={}, amount={}", event.eventId(), event.amount());
+            if (!processedEventIds.add(event.eventId())) {
+                log.warn("Дубликат события пропущен: eventId={}", event.eventId());
+                return;
+            }
+            log.info("Уведомление отправлено: eventId={}, amount={}", event.eventId(), event.amount());
+
+        } catch (JsonProcessingException | IllegalArgumentException e) {
+            log.warn("Получено некорректное сообщение: partition={}, offset={}, message={}", record.partition(), record.offset(), record.value());
+            producer.sendToDlq(record.key(), record.value());
+        }
     }
 
     @PreDestroy
