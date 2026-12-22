@@ -2,6 +2,7 @@ package com.minibank.service;
 
 import com.minibank.config.MiniBankProperties;
 import com.minibank.dto.request.TransferRequest;
+import com.minibank.event.TransactionEvent;
 import com.minibank.exception.AccountNotFoundException;
 import com.minibank.exception.InsufficientFundsException;
 import com.minibank.model.Account;
@@ -16,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 
@@ -31,12 +33,18 @@ class TransferServiceTest {
     @Mock
     private TransactionRepository transactions;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private TransferService transferService;
 
     @BeforeEach
     void setUp() {
-        MiniBankProperties properties = new MiniBankProperties(new BigDecimal("500.00"));
-        transferService = new TransferService(accountService, transactions, properties);
+        MiniBankProperties properties =
+                new MiniBankProperties(new BigDecimal("500.00"));
+
+        transferService = new TransferService(
+                accountService, transactions, properties, eventPublisher);
     }
 
     @Test
@@ -47,7 +55,6 @@ class TransferServiceTest {
         BigDecimal amount = new BigDecimal("100.00");
 
         TransferRequest request = new TransferRequest(fromId, toId, amount);
-
         Client client = mock(Client.class);
 
         Account from = new Account(client, "ACC-001");
@@ -65,16 +72,26 @@ class TransferServiceTest {
 
         ArgumentCaptor<Transaction> outgoing = ArgumentCaptor.forClass(Transaction.class);
         ArgumentCaptor<Transaction> incoming = ArgumentCaptor.forClass(Transaction.class);
+        ArgumentCaptor<TransactionEvent> eventCaptor = ArgumentCaptor.forClass(TransactionEvent.class);
 
         verify(transactions).saveAndFlush(outgoing.capture());
         verify(transactions).save(incoming.capture());
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
 
         assertEquals(amount.negate(), outgoing.getValue().getAmount());
         assertEquals("TRANSFER_OUT", outgoing.getValue().getType());
         assertEquals(amount, incoming.getValue().getAmount());
         assertEquals("TRANSFER_IN", incoming.getValue().getType());
 
-        verifyNoMoreInteractions(accountService, transactions);
+        TransactionEvent event = eventCaptor.getValue();
+
+        assertNotNull(event.eventId());
+        assertNotNull(event.timestamp());
+        assertEquals(fromId, event.fromAccountId());
+        assertEquals(toId, event.toAccountId());
+        assertEquals(amount, event.amount());
+
+        verifyNoMoreInteractions(accountService, transactions, eventPublisher);
     }
 
     @Test
@@ -96,7 +113,7 @@ class TransferServiceTest {
         verify(accountService).debit(fromId, amount);
         verify(accountService, never()).credit(anyLong(), any(BigDecimal.class));
 
-        verifyNoInteractions(transactions);
+        verifyNoInteractions(transactions, eventPublisher);
         verifyNoMoreInteractions(accountService);
     }
 
@@ -111,9 +128,7 @@ class TransferServiceTest {
         Account from = new Account(mock(Client.class), "ACC-001");
 
         when(accountService.debit(fromId, amount)).thenReturn(from);
-
-        when(accountService.credit(toId, amount))
-                .thenThrow(new AccountNotFoundException("Account not found: 999"));
+        when(accountService.credit(toId, amount)).thenThrow(new AccountNotFoundException("Account not found: 999"));
 
         // Act
         assertThrows(AccountNotFoundException.class, () -> transferService.transfer(request));
@@ -124,7 +139,7 @@ class TransferServiceTest {
 
         verify(transactions).saveAndFlush(any(Transaction.class));
         verify(transactions, never()).save(any(Transaction.class));
-
+        verifyNoInteractions(eventPublisher);
         verifyNoMoreInteractions(accountService, transactions);
     }
 
@@ -148,8 +163,7 @@ class TransferServiceTest {
         transferService.transfer(request);
 
         // Assert
-        assertTrue(output.getAll().contains(
-                "Large transfer: amount=700.00, threshold=500.00"));
+        assertTrue(output.getAll().contains("Large transfer: amount=700.00, threshold=500.00"));
 
         verify(accountService).debit(fromId, amount);
         verify(accountService).credit(toId, amount);
@@ -157,6 +171,7 @@ class TransferServiceTest {
         verify(transactions).saveAndFlush(any(Transaction.class));
         verify(transactions).save(any(Transaction.class));
 
-        verifyNoMoreInteractions(accountService, transactions);
+        verify(eventPublisher).publishEvent(any(TransactionEvent.class));
+        verifyNoMoreInteractions(accountService, transactions, eventPublisher);
     }
 }

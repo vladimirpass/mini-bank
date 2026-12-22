@@ -2,15 +2,19 @@ package com.minibank.service;
 
 import com.minibank.config.MiniBankProperties;
 import com.minibank.dto.request.TransferRequest;
+import com.minibank.event.TransactionEvent;
 import com.minibank.model.Account;
 import com.minibank.model.Transaction;
 import com.minibank.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
 
 @Service
 public class TransferService {
@@ -20,11 +24,18 @@ public class TransferService {
     private final AccountService accountService;
     private final TransactionRepository transactions;
     private final MiniBankProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public TransferService(AccountService accountService, TransactionRepository transactions, MiniBankProperties properties) {
+    public TransferService(
+            AccountService accountService,
+            TransactionRepository transactions,
+            MiniBankProperties properties,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.accountService = accountService;
         this.transactions = transactions;
         this.properties = properties;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -33,11 +44,19 @@ public class TransferService {
 
         Account from = accountService.debit(request.fromAccountId(), request.amount());
         transactions.saveAndFlush(new Transaction(from, request.amount().negate(), "TRANSFER_OUT"));
-
         Account to = accountService.credit(request.toAccountId(), request.amount());
-        transactions.save(new Transaction(to, request.amount(), "TRANSFER_IN"));
 
+        transactions.save(new Transaction(to, request.amount(), "TRANSFER_IN"));
         logIfLargeTransfer(request.amount());
+
+        TransactionEvent event = new TransactionEvent(
+                UUID.randomUUID(),
+                request.fromAccountId(),
+                request.toAccountId(),
+                request.amount(),
+                Instant.now()
+        );
+        eventPublisher.publishEvent(event);
     }
 
     private void validateTransferRequest(TransferRequest request) {

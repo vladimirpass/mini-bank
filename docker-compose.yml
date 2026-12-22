@@ -11,5 +11,45 @@ services:
     volumes:
       - minibank_pgdata:/var/lib/postgresql/data
 
+  kafka:
+    image: apache/kafka:4.1.2
+    container_name: minibank-kafka
+    ports:
+      - "127.0.0.1:9092:9092"
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+  kafka-init:
+    image: apache/kafka:4.1.2
+    container_name: minibank-kafka-init
+    network_mode: "service:kafka"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server localhost:9092 \
+          --create \
+          --if-not-exists \
+          --topic transaction-events \
+          --partitions 1 \
+          --replication-factor 1
+
+        /opt/kafka/bin/kafka-topics.sh \
+          --bootstrap-server localhost:9092 \
+          --create \
+          --if-not-exists \
+          --topic transaction-events-dlq \
+          --partitions 1 \
+          --replication-factor 1
+
+        echo "Kafka topics initialized successfully"
+
 volumes:
   minibank_pgdata:
