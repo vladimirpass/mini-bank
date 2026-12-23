@@ -2,7 +2,7 @@ package com.minibank.concurrency;
 
 public class VolatileDemo {
 
-    private boolean running = true;
+    private volatile boolean running = true;
 
     public void run() {
         while (running) {
