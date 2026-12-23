@@ -3,78 +3,55 @@ package com.minibank.concurrency;
 import com.minibank.model.Account;
 import org.junit.jupiter.api.Test;
 
-import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadMXBean;
 import java.math.BigDecimal;
-import java.time.Duration;
-import java.util.Arrays;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
-import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class DeadlockDemoTest {
 
     @Test
-    void testDeadlock() throws InterruptedException {
+    void testDeadlock() throws Exception {
         Account accountA = new Account(1L, 1L, "1111111111", new BigDecimal("1000.00"));
         Account accountB = new Account(2L, 2L, "2222222222", new BigDecimal("1000.00"));
 
-        ReentrantLock lockA = new ReentrantLock();
-        ReentrantLock lockB = new ReentrantLock();
-
         DeadlockDemo demo = new DeadlockDemo();
-
         BigDecimal amount = new BigDecimal("100.00");
+        CyclicBarrier barrier = new CyclicBarrier(2);
 
-        Thread firstThread = new Thread(() -> {
-            try {
-                demo.transfer(accountA, accountB, amount, lockA, lockB);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        try (ExecutorService executor = Executors.newFixedThreadPool(2, Thread.ofPlatform().name("Поток-", 1).factory())) {
+            Callable<Void> firstTransfer = () -> {
+                barrier.await(3, TimeUnit.SECONDS);
+                demo.transfer(accountA, accountB, amount);
+                return null;
+            };
+
+            Callable<Void> secondTransfer = () -> {
+                barrier.await(3, TimeUnit.SECONDS);
+                demo.transfer(accountB, accountA, amount);
+                return null;
+            };
+
+            List<Future<Void>> results = executor.invokeAll(List.of(firstTransfer, secondTransfer), 5, TimeUnit.SECONDS);
+            for (Future<Void> result : results) {
+                assertFalse(result.isCancelled(), "Превышено время ожидания перевода");
+                result.get();
             }
-        }, "Поток-1");
-
-        Thread secondThread = new Thread(() -> {
-            try {
-                demo.transfer(accountB, accountA, amount, lockB, lockA);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, "Поток-2");
-
-        ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
-
-        firstThread.start();
-        secondThread.start();
-
-        try {
-            await().atMost(Duration.ofSeconds(5)).until(() -> {
-                long[] deadlockedThreads = threadMXBean.findDeadlockedThreads();
-
-                return deadlockedThreads != null
-                        && Arrays.stream(deadlockedThreads)
-                        .anyMatch(id -> id == firstThread.threadId())
-                        && Arrays.stream(deadlockedThreads)
-                        .anyMatch(id -> id == secondThread.threadId());
-            });
-
-            System.out.println("Обнаружен Deadlock!");
-            System.out.println("Поток-1 ожидает освобождения счёта 2");
-            System.out.println("Поток-2 ожидает освобождения счёта 1");
-            System.out.println("Встречные переводы заблокированы");
-
-        } finally {
-            firstThread.interrupt();
-            secondThread.interrupt();
-
-            firstThread.join(2000);
-            secondThread.join(2000);
         }
 
-        assertFalse(firstThread.isAlive());
-        assertFalse(secondThread.isAlive());
+        System.out.println("Оба перевода успешно завершены");
+        System.out.println("Deadlock не обнаружен");
+        System.out.println("Баланс счёта 1: " + accountA.getBalance());
+        System.out.println("Баланс счёта 2: " + accountB.getBalance());
 
-        System.out.println("Потоки завершены");
+        assertEquals(new BigDecimal("1000.00"), accountA.getBalance());
+        assertEquals(new BigDecimal("1000.00"), accountB.getBalance());
     }
 }
